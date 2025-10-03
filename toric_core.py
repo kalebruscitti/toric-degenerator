@@ -4,7 +4,7 @@ Core module for computing toric degenerations of homogeneous polynomials.
 
 import sympy as sp
 from sympy import symbols, degree, LC, LM, expand, Poly
-from typing import List, Tuple, Dict
+from typing import List, Tuple, Dict, Union, Callable
 import numpy as np
 
 
@@ -13,17 +13,21 @@ class ToricDegenerator:
     Computes toric degenerations of homogeneous polynomials in three variables.
     """
 
-    def __init__(self, polynomial_str: str, matching_field: str = "tropical"):
+    def __init__(self, polynomial_str: str, matching_field: Union[str, Dict[Tuple, float]] = "tropical",
+                 custom_weight_function: Callable = None):
         """
         Initialize the toric degenerator.
 
         Args:
             polynomial_str: String representation of homogeneous polynomial in x, y, z
-            matching_field: Type of matching field ("tropical", "lex", "graded_lex")
+            matching_field: Type of matching field ("tropical", "lex", "graded_lex", "custom")
+                           OR a dictionary mapping exponent tuples to weights
+            custom_weight_function: Optional function that takes a monomial dict and returns a weight
         """
         self.x, self.y, self.z, self.t = symbols('x y z t')
         self.polynomial_str = polynomial_str
         self.matching_field = matching_field
+        self.custom_weight_function = custom_weight_function
         self.original_poly = self._parse_polynomial(polynomial_str)
 
     def _parse_polynomial(self, poly_str: str):
@@ -70,6 +74,16 @@ class ToricDegenerator:
         """
         monomials = self.get_monomials()
         weights = {}
+
+        # If matching_field is a dictionary, use it directly
+        if isinstance(self.matching_field, dict):
+            return self.matching_field
+
+        # If custom weight function is provided
+        if self.matching_field == "custom" and self.custom_weight_function is not None:
+            for m in monomials:
+                weights[m['exponents']] = self.custom_weight_function(m)
+            return weights
 
         if self.matching_field == "tropical":
             # Tropical weights: use log of absolute values of coefficients
@@ -145,12 +159,15 @@ class ToricDegenerator:
         initial_form = self.get_initial_form()
 
         return {
-            'original': str(self.original_poly),
+            'original': self.original_poly,
+            'original_str': str(self.original_poly),
             'is_homogeneous': self.is_homogeneous(),
             'num_monomials': len(monomials),
             'monomials': monomials,
-            'degeneration': str(degeneration),
-            'initial_form': str(initial_form),
+            'degeneration': degeneration,
+            'degeneration_str': str(degeneration),
+            'initial_form': initial_form,
+            'initial_form_str': str(initial_form),
             'matching_field': self.matching_field,
             'weights': self._compute_weights(),
             'newton_polytope': self.compute_newton_polytope().tolist()
